@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>PONG</title>
+
+
+
+<style>
+:root {
+    --neon-pink: #ff2fdc;
+    --neon-blue: #00eaff;
+    --neon-green: #00ff88;
+    --bg-dark: #050510;
+}
+
+body {
+    margin: 0;
+    background: radial-gradient(circle at top, #111 0%, #000 70%);
+    font-family: 'Press Start 2P', monospace;
+    color: white;
+    overflow: hidden;
+}
+
+/* CRT EFFECT */
+body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+        to bottom,
+        rgba(255,255,255,0.03),
+        rgba(255,255,255,0.03) 1px,
+        transparent 1px,
+        transparent 3px
+    );
+}
+
+#ui {
+    text-align: center;
+    padding: 20px;
+}
+
+h1 {
+    color: var(--neon-pink);
+    text-shadow: 0 0 15px var(--neon-pink);
+    margin-bottom: 10px;
+}
+
+.subtitle {
+    color: var(--neon-blue);
+    font-size: 10px;
+    margin-bottom: 20px;
+}
+
+button {
+    font-family: inherit;
+    background: transparent;
+    border: 2px solid var(--neon-blue);
+    color: var(--neon-blue);
+    padding: 12px 18px;
+    margin: 6px;
+    cursor: pointer;
+    box-shadow: 0 0 10px var(--neon-blue);
+    transition: 0.2s;
+}
+
+button:hover {
+    background: var(--neon-blue);
+    color: black;
+}
+
+button.locked {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+#gameWrapper {
+    display: flex;
+    justify-content: center;
+}
+
+canvas {
+    border: 4px solid var(--neon-green);
+    box-shadow: 0 0 30px var(--neon-green);
+    image-rendering: pixelated;
+}
+</style>
+</head>
+
+<body>
+
+<div id="ui">
+    <h1>RETRO TENNIS X</h1>
+    <div class="subtitle">ARCADE EDITION</div>
+
+    <div id="menu">
+        <button onclick="startGame('coop')">CO-OP MODE</button>
+        <button onclick="startGame('cpu', 2)">CPU EASY</button>
+        <button onclick="startGame('cpu', 4)">CPU HARD</button>
+    </div>
+</div>
+
+<div id="gameWrapper">
+    <canvas id="game" width="720" height="400"></canvas>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let running = false;
+let mode = "coop";
+let cpuSpeed = 3;
+let maxScore = 5;
+let serveTimer = 0;
+let ballActive = false;
+let servingDirection = 1; // 1 = right, -1 = left
+
+const keys = {};
+document.addEventListener("keydown", e => keys[e.key] = true);
+document.addEventListener("keyup", e => keys[e.key] = false);
+
+const paddle = {
+    w: 10,
+    h: 70,
+    speed: 6
+};
+
+const left = { x: 30, y: 165 };
+const right = { x: canvas.width - 40, y: 165 };
+
+const ball = {
+    x: canvas.width / 2,
+    y: canvas.height / 2,
+    s: 6,
+    dx: 4,
+    dy: 3
+};
+
+let scoreL = 0;
+let scoreR = 0;
+
+function startGame(m, cpu = 0) {
+    mode = m;
+    cpuSpeed = cpu || 0;
+    scoreL = scoreR = 0;
+    resetBall();
+    running = true;
+}
+
+
+function resetBall(scoredByLeft = true) {
+    ball.x = canvas.width / 2;
+    ball.y = canvas.height / 2;
+
+    servingDirection = scoredByLeft ? 1 : -1;
+
+    ball.dx = 2 * servingDirection;   // slow start
+    ball.dy = (Math.random() * 2) - 1;
+
+    serveTimer = 60; // ~1 second at 60fps
+    ballActive = false;
+}
+
+function update() {
+    
+    if (!ballActive) {
+    serveTimer--;
+    if (serveTimer <= 0) {
+        ballActive = true;
+    }
+    return;
+}
+
+    if (!running) return;
+
+    if (keys["w"]) left.y -= paddle.speed;
+    if (keys["s"]) left.y += paddle.speed;
+
+    if (mode === "coop") {
+        if (keys["ArrowUp"]) right.y -= paddle.speed;
+        if (keys["ArrowDown"]) right.y += paddle.speed;
+    } else {
+        if (ball.y > right.y + paddle.h / 2) right.y += cpuSpeed;
+        if (ball.y < right.y + paddle.h / 2) right.y -= cpuSpeed;
+    }
+
+    left.y = Math.max(0, Math.min(canvas.height - paddle.h, left.y));
+    right.y = Math.max(0, Math.min(canvas.height - paddle.h, right.y));
+
+    ball.x += ball.dx;
+    ball.y += ball.dy;
+
+    if (ball.y < 0 || ball.y > canvas.height) ball.dy *= -1;
+
+    if (hit(left) || hit(right)) {
+        ball.dx = -ball.dx * 1.05;
+        ball.dy *= 1.05;
+    }
+
+    if (ball.x < 0) {
+        scoreR++;
+        resetBall(false);
+
+    }
+
+    if (ball.x > canvas.width) {
+        scoreL++;
+        resetBall(true);
+    }
+
+    if (scoreL === maxScore || scoreR === maxScore) {
+        running = false;
+        setTimeout(() => alert((scoreL > scoreR ? "LEFT" : "RIGHT") + " PLAYER WINS!"), 100);
+    }
+}
+
+function hit(p) {
+    return ball.x > p.x &&
+           ball.x < p.x + paddle.w &&
+           ball.y > p.y &&
+           ball.y < p.y + paddle.h;
+}
+
+function draw() {
+    ctx.fillStyle = "#050510";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = "#222";
+    for (let i = 0; i < canvas.height; i += 16)
+        ctx.fillRect(canvas.width / 2 - 2, i, 4, 8);
+
+    ctx.fillStyle = "#ff2fdc";
+    ctx.fillRect(left.x, left.y, paddle.w, paddle.h);
+
+    ctx.fillStyle = "#00eaff";
+    ctx.fillRect(right.x, right.y, paddle.w, paddle.h);
+
+    ctx.fillStyle = "#00ff88";
+    ctx.fillRect(ball.x - ball.s/2, ball.y - ball.s/2, ball.s, ball.s);
+
+    ctx.fillStyle = "white";
+    ctx.font = "16px monospace";
+    ctx.fillText(scoreL, canvas.width / 2 - 40, 30);
+    ctx.fillText(scoreR, canvas.width / 2 + 20, 30);
+
+    if (!ballActive) {
+    ctx.fillStyle = servingDirection === 1 ? "#00eaff" : "#ff2fdc";
+    ctx.font = "14px monospace";
+    ctx.textAlign = "center";
+
+    const text = servingDirection === 1 ? "SERVE ▶" : "◀ SERVE";
+    ctx.fillText(text, canvas.width / 2, canvas.height / 2 - 20);
+
+    // blinking arrow
+    if (Math.floor(serveTimer / 10) % 2 === 0) {
+        ctx.fillRect(
+            canvas.width / 2 + (servingDirection * 20),
+            canvas.height / 2,
+            20 * servingDirection,
+            4
+        );
+    }
+}
+
+}
+
+function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
